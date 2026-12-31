@@ -36,6 +36,36 @@ describe('SpaceClient contract events against a mocked SPACE', () => {
     await space.stop();
   });
 
+  it('authenticates pricing and dispatches each manual upload notification once', async () => {
+    const client = newClient(USER_KEY, 'pricing-org');
+    try {
+      await waitUntil(() => [...space.io.of('/pricings').sockets.values()].some(s => s.handshake.auth.organizationId === 'pricing-org'));
+      const socket = [...space.io.of('/pricings').sockets.values()].find(
+        s => s.handshake.auth.organizationId === 'pricing-org',
+      );
+      expect(socket?.handshake.auth).toEqual({ apiKey: USER_KEY, organizationId: 'pricing-org' });
+      const seen: string[] = [];
+      client.on('pricing_created', () => seen.push('created'));
+      client.on('pricing_actived', () => seen.push('active'));
+      for (const code of ['PRICING_CREATED', 'PRICING_ACTIVED']) {
+        socket!.emit('message', { code, details: { serviceName: 'svc', pricingVersion: '1' } });
+      }
+      await waitUntil(() => seen.length >= 2);
+      expect(seen).toEqual(['created', 'active']);
+    } finally {
+      client.disconnectWebSocket();
+    }
+  });
+
+  it('never opens a transport in token-only mode, even with contract listeners', () => {
+    const client = new SpaceClient({ url: space.url, apiKey: API_KEY, allowConnectionWithSpace: false });
+    client.on('contract_novated', () => undefined);
+    client.connectWebSocket();
+    expect(client['socketClient']).toBeUndefined();
+    expect(client['contractSocketNamespace']).toBeNull();
+    client.disconnectWebSocket();
+  });
+
   it('Should accept the contract event names', () => {
     const client = newClient();
     const names: SpaceEvents[] = [

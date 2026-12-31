@@ -30,8 +30,8 @@ export interface SpaceConfiguration {
   url: string;
   apiKey: string;
   /**
-   * Organisation of a member user key (`usr_...`). Sent with the handshake of the contract events
-   * namespace (`{ apiKey, organizationId }`), which SPACE requires for user keys. Not needed for
+   * Organisation of a member user key (`usr_...`). Sent with the handshakes of both event
+   * namespaces (`{ apiKey, organizationId }`), which SPACE requires for user keys. Not needed for
    * organisation keys.
    */
   organizationId?: string;

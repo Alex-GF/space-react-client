@@ -40,18 +40,18 @@ function isContractEvent(event: string): event is ContractEvents {
 export class SpaceClient {
   private readonly httpUrl: string;
   private readonly wsUrl: string;
-  private readonly socketClient: Socket;
+  private readonly socketClient?: Socket;
   /**
    * The WebSocket namespace specifically for pricing-related events.
    */
-  private readonly pricingSocketNamespace: Socket;
+  private readonly pricingSocketNamespace?: Socket;
   /**
    * The authenticated WebSocket namespace for contract events of the API key's organisation.
    * Opened lazily, when the first contract event listener is registered.
    */
   private contractSocketNamespace: Socket | null = null;
   private readonly apiKey: string;
-  /** Organisation of a member user key, sent with the `/contracts` handshake. */
+  /** Organisation of a member user key, sent with both event handshakes. */
   private readonly organizationId?: string;
   /**
    * Callbacks registered for each contract event, kept here (not read from the emitter) to know
@@ -78,13 +78,16 @@ export class SpaceClient {
 
     this.httpUrl = `${normalizedUrl}/api/v1`;
     this.wsUrl = `${parsedUrl.protocol === 'https:' ? 'wss:' : 'ws:'}//${parsedUrl.host}${basePath}`;
-    this.socketClient = io(this.wsUrl, {
-      path: socketPath,
-      transports: ['websocket'],
-    });
-    this.pricingSocketNamespace = this.socketClient.io.socket('/pricings');
     this.apiKey = config.apiKey;
     this.organizationId = config.organizationId;
+    if (config.allowConnectionWithSpace !== false) {
+      this.socketClient = io(this.wsUrl, {
+        path: socketPath,
+        autoConnect: false,
+        transports: ['websocket'],
+      });
+      this.pricingSocketNamespace = this.socketClient.io.socket('/pricings', { auth: this.eventAuth() });
+    }
     const dedup = config.eventDeduplication;
     this.eventIds =
       dedup === false || dedup?.enabled === false ? null : new EventIdWindow(dedup ?? {});
@@ -100,21 +103,21 @@ export class SpaceClient {
     });
 
     this.connectWebSocket();
+    this.pricingSocketNamespace?.connect();
   }
 
   disconnectWebSocket() {
     this.contractSocketNamespace?.disconnect();
-    if (this.pricingSocketNamespace.connected) {
-      this.pricingSocketNamespace.disconnect();
-      this.emitter.off(); // Remove all listeners
-      this.contractListeners.clear();
-    }
+    this.pricingSocketNamespace?.disconnect();
+    this.emitter.off();
+    this.contractListeners.clear();
   }
 
   /**
    * Connects to the SPACE WebSocket and handles incoming events.
    */
   connectWebSocket() {
+    if (!this.pricingSocketNamespace) return;
     this.pricingSocketNamespace.on('connect', () => {
       console.log('Connected to SPACE');
       this.emitter.emit('synchronized', 'WebSocket connection established');
@@ -133,17 +136,21 @@ export class SpaceClient {
     });
   }
 
+  private eventAuth() {
+    return this.organizationId === undefined
+      ? { apiKey: this.apiKey }
+      : { apiKey: this.apiKey, organizationId: this.organizationId };
+  }
+
   /**
    * Opens the authenticated `/contracts` namespace, sending `{ apiKey }` (organisation keys) or
    * `{ apiKey, organizationId }` (member user keys) in the handshake.
    */
   private connectContractSocket() {
+    if (!this.socketClient) return;
     if (!this.contractSocketNamespace) {
       this.contractSocketNamespace = this.socketClient.io.socket('/contracts', {
-        auth:
-          this.organizationId !== undefined
-            ? { apiKey: this.apiKey, organizationId: this.organizationId }
-            : { apiKey: this.apiKey },
+        auth: this.eventAuth(),
       });
 
       this.contractSocketNamespace.on('connect', () => {
@@ -300,6 +307,7 @@ export class SpaceClient {
    * @throws Will throw an error if the request fails.
    */
   async generateUserPricingToken(): Promise<string> {
+    if (!this.socketClient) throw new Error('SPACE connections are disabled');
     if (!this.userId) {
       throw new Error(
         'User ID is not set. Please set the user ID with `setUserId(userId)` before trying to generate a pricing token.',

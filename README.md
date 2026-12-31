@@ -1,5 +1,15 @@
 # 🚀 SPACE Client SDK for React
 
+## Release 0.5.0
+
+Upgrade before deploying SPACE 2.0. Both `/pricings` and `/contracts` send the configured
+API key at connection time. Organization keys of any scope select their own organization.
+With a user key, set `organizationId` to an organization you can access. Revocation stops delivery.
+On SPACE 2.0 a new manual version emits `pricing_created` followed by `pricing_actived`.
+Refresh on `pricing_actived` alone to handle manual uploads, SPHERE imports and reactivations once.
+Contact changes now emit `contract_novated` even when the version hash stays the same.
+Keep privileged keys on the backend. With `allowConnectionWithSpace: false` no connection opens.
+
 ## Release 0.4.0
 
 This minor release preserves existing public methods and adds subscription reads, contract events,
@@ -181,7 +191,7 @@ export function InjectTokenFromServer() {
     - `config: SpaceConfiguration`  
       - `url: string` — SPACE instance URL  
       - `apiKey: string` — Authentication key emitted by SPACE
-      - `organizationId?: string` — Only for member user keys (`usr_...`): sent with the contract events handshake
+      - `organizationId?: string` — Only for member user keys (`usr_...`): sent with both event handshakes
       - `allowConnectionWithSpace: boolean` — If `false`, event listeners take no effect (default: `true`)
     - `children: React.ReactNode`  
 

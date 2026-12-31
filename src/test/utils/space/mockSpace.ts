@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
 
 /**
- * A minimal in-process stand-in for the SPACE event server: Socket.IO on `/events` with the public
- * `/pricings` namespace and the authenticated `/contracts` namespace (org key in `auth.apiKey`).
+ * A minimal in-process stand-in for the SPACE event server: Socket.IO on `/events` with
+ * `/pricings` and `/contracts`. Tests inspect the pricing handshake on the connected socket.
  */
 export class MockSpaceEvents {
   public io!: SocketIOServer;
