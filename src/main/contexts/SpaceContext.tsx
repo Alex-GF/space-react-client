@@ -18,7 +18,7 @@ export const SpaceProvider = ({
 
     const denyConnectionWithSpace: boolean = config.allowConnectionWithSpace === false;
 
-    const client = denyConnectionWithSpace ? undefined : new SpaceClientClass(config);
+    const client = denyConnectionWithSpace ? undefined : new SpaceClientClass(config, false);
     let tokenService: TokenService | undefined;
     if (!client) {
       tokenService = new TokenService();
@@ -33,6 +33,8 @@ export const SpaceProvider = ({
   }, [config.url, config.apiKey, config.organizationId, config.allowConnectionWithSpace]);
 
   useEffect(() => {
+    // React can discard a render or replay the effect in StrictMode.
+    context.client?.connectWebSocket();
     return () => {
       if (context.client && typeof context.client.disconnectWebSocket === 'function') {
         context.client.disconnectWebSocket();

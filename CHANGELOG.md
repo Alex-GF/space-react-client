@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Connect the pricing socket when the provider mounts. React StrictMode can replay effects without leaving an orphan socket or losing live updates.
+
 ## 0.5.0
 
 - Authenticate `/pricings` like `/contracts` for SPACE 2.0. Upgrade before the server.

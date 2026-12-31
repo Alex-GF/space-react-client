@@ -74,7 +74,7 @@ export class SpaceClient {
   public readonly token: TokenService;
   private userId: string | null = null;
 
-  constructor(config: SpaceConfiguration) {
+  constructor(config: SpaceConfiguration, autoConnect = true) {
     const normalizedUrl = config.url.endsWith('/') ? config.url.slice(0, -1) : config.url;
     const parsedUrl = new URL(normalizedUrl);
     const basePath = parsedUrl.pathname === '/' ? '' : parsedUrl.pathname.replace(/\/+$/, '');
@@ -106,8 +106,8 @@ export class SpaceClient {
       },
     });
 
-    this.connectWebSocket();
-    this.pricingSocketNamespace?.connect();
+    this.bindPricingEvents();
+    if (autoConnect) this.connectWebSocket();
   }
 
   disconnectWebSocket() {
@@ -119,6 +119,10 @@ export class SpaceClient {
    * Connects to the SPACE WebSocket and handles incoming events.
    */
   connectWebSocket() {
+    this.pricingSocketNamespace?.connect();
+  }
+
+  private bindPricingEvents() {
     if (!this.pricingSocketNamespace) return;
     this.pricingSocketNamespace.on('connect', () => {
       console.log('Connected to SPACE');

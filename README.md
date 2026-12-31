@@ -1,7 +1,8 @@
 # 🚀 SPACE Client SDK for React
 
-## Release 0.5.0
+## Release 0.5.1
 
+Use 0.5.1 or later for live pricing updates under React StrictMode.
 Upgrade before deploying SPACE 2.0. Both `/pricings` and `/contracts` send the configured
 API key at connection time. Organization keys of any scope select their own organization.
 With a user key, set `organizationId` to an organization you can access. Revocation stops delivery.
