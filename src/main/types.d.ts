@@ -8,6 +8,7 @@ export type SpaceEvents =
   | 'synchronized'
   | 'pricing_created'
   | 'pricing_archived'
+  | 'pricing_activated'
   | 'pricing_actived'
   | 'service_disabled'
   | ContractEvents

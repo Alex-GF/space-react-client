@@ -141,6 +141,25 @@ describe('SpaceClient event ids, deduplication and resync (SPACE contract-event-
     await waitUntil(() => calls.length === 2);
   });
 
+  it('coalesces activation aliases even with general deduplication off', async () => {
+    const client = newClient({ eventDeduplication: false });
+    try {
+      await new Promise<void>(resolve => client.on('synchronized', () => resolve()));
+      const seen: string[] = [];
+      client.on('pricing_activated', (_, meta) => seen.push(meta.eventId!));
+      client.on('service_disabled', () => seen.push('end'));
+      const pricing = space.io.of('/pricings');
+      for (const [code, eventId] of [['PRICING_ACTIVED', 'legacy'], ['PRICING_ACTIVED', 'pair'],
+        ['PRICING_ACTIVATED', 'pair'], ['PRICING_ACTIVATED', 'new'], ['SERVICE_DISABLED', 'end']]) {
+        pricing.emit('message', { code, eventId, details: { serviceName: 'svc' } });
+      }
+      await waitUntil(() => seen.includes('end'));
+      expect(seen).toEqual(['legacy', 'pair', 'new', 'end']);
+    } finally {
+      client.disconnectWebSocket();
+    }
+  });
+
   it('Should deliver repeats when deduplication is turned off', async () => {
     const client = newClient({ eventDeduplication: false });
     const calls = await recordNovations(client);

@@ -22,6 +22,7 @@ const SUPPORTED_EVENTS: SpaceEvents[] = [
   'synchronized',
   'pricing_created',
   'pricing_archived',
+  'pricing_activated',
   'pricing_actived',
   'service_disabled',
   ...CONTRACT_EVENTS,
@@ -60,6 +61,9 @@ export class SpaceClient {
   private readonly contractListeners = new Map<ContractEvents, Set<(...args: any[]) => void>>();
   /** The `eventId`s seen recently, shared by both namespaces; `null` when deduplication is off. */
   private readonly eventIds: EventIdWindow | null;
+  // Alias coalescing is required even when general deduplication is disabled.
+  private readonly activationListeners = new Set<(...args: any[]) => void>();
+  private readonly activationIds = new EventIdWindow();
   /** Whether each namespace connected before, to tell a reconnection from the first connection. */
   private readonly connectedBefore: Record<ResyncInfo['namespace'], boolean> = {
     pricings: false,
@@ -107,10 +111,8 @@ export class SpaceClient {
   }
 
   disconnectWebSocket() {
-    this.contractSocketNamespace?.disconnect();
     this.pricingSocketNamespace?.disconnect();
-    this.emitter.off();
-    this.contractListeners.clear();
+    this.off();
   }
 
   /**
@@ -127,7 +129,7 @@ export class SpaceClient {
     this.pricingSocketNamespace.on('message', (data: any) => {
       const meta = this.acceptEvent(data);
       if (!meta) return;
-      const event = (data.code as SpaceEvents).toLowerCase();
+      const event = eventName(data.code);
       this.emitter.emit(event, data.details, meta);
     });
 
@@ -183,7 +185,8 @@ export class SpaceClient {
   private acceptEvent(data: any): SpaceEventMeta | null {
     const meta: SpaceEventMeta = { code: String(data?.code ?? '') };
     if (typeof data?.eventId === 'string' && data.eventId !== '') {
-      if (this.eventIds && !this.eventIds.accept(data.eventId)) {
+      const ids = this.eventIds ?? (eventName(meta.code) === 'pricing_activated' ? this.activationIds : null);
+      if (ids && !ids.accept(data.eventId)) {
         return null;
       }
       meta.eventId = data.eventId;
@@ -247,6 +250,11 @@ export class SpaceClient {
       throw new Error(`Event '${event}' is not recognized.`);
     }
 
+    if (event === 'pricing_actived') event = 'pricing_activated';
+    if (event === 'pricing_activated') {
+      if (this.activationListeners.has(callback)) return;
+      this.activationListeners.add(callback);
+    }
     this.emitter.on(event, callback);
 
     if (isContractEvent(event)) {
@@ -263,6 +271,11 @@ export class SpaceClient {
    * @param callback (optional) The specific callback to remove.
    */
   public off(event?: SpaceEvents, callback?: (...args: any[]) => void) {
+    if (event === 'pricing_actived') event = 'pricing_activated';
+    if (event === 'pricing_activated') {
+      if (callback) this.activationListeners.delete(callback);
+      else this.activationListeners.clear();
+    }
     if (event && callback) {
       this.emitter.off(event, callback);
       if (isContractEvent(event)) this.contractListeners.get(event)?.delete(callback);
@@ -271,6 +284,7 @@ export class SpaceClient {
       if (isContractEvent(event)) this.contractListeners.delete(event);
     } else {
       this.emitter.off();
+      this.activationListeners.clear();
       this.contractListeners.clear();
     }
 
@@ -324,4 +338,9 @@ export class SpaceClient {
         throw error;
       });
   }
+}
+
+function eventName(code: string): string {
+  const name = code.toLowerCase();
+  return name === 'pricing_actived' ? 'pricing_activated' : name;
 }
